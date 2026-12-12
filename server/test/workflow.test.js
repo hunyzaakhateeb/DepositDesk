@@ -102,6 +102,20 @@ test("Landlord and tenant complete the handover against isolated MongoDB data", 
         assert.equal(profile.password, undefined);
     });
 
+    await t.test("change a profile password and authenticate with the replacement", async () => {
+        const endpoint = "/auth/profile/password";
+        const credentials = { currentPassword: password, newPassword: "Updated-password-456" };
+        await request("PATCH", endpoint, null, credentials, 401);
+        await request("PATCH", endpoint, tenant, { ...credentials, currentPassword: "incorrect" }, 400);
+        for (const newPassword of ["short", "é".repeat(37), password]) {
+            await request("PATCH", endpoint, tenant, { ...credentials, newPassword }, 400);
+        }
+        await request("PATCH", endpoint, tenant, credentials);
+        const email = "tenant@example.test";
+        await request("POST", "/auth/login", null, { email, password }, 401);
+        await request("POST", "/auth/login", null, { email, password: credentials.newPassword });
+    });
+
     await t.test("validate property CRUD and prevent concurrent tenancy assignment", async () => {
         const body = { name: "Cedar House", address: "12 Test Road", type: "House", monthlyRent: 12000, bedrooms: 2 };
         await request("POST", "/properties", tenant, body, 403);

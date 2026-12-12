@@ -50,11 +50,53 @@ function ProfileForm({ profile }) {
     );
 }
 
+function ChangePasswordForm() {
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState(null);
+
+    async function submit(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        setBusy(true);
+        setMessage(null);
+        try {
+            const { data } = await api.patch("/auth/profile/password", {
+                currentPassword: fields.get("currentPassword"),
+                newPassword: fields.get("newPassword")
+            });
+            form.reset();
+            setMessage({ text: data.message, success: true });
+        } catch (error) {
+            setMessage({ text: errorMessage(error, "Could not change your password.") });
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return <form className="panel narrow" onSubmit={submit} onChange={() => setMessage(null)}>
+        <h2>Change password</h2>
+        <div className="form-grid">
+            <label>Current password<input name="currentPassword" type="password" autoComplete="current-password"
+                disabled={busy} required /></label>
+            <label>New password<input name="newPassword" type="password" autoComplete="new-password"
+                minLength={6} maxLength={72} disabled={busy} required aria-describedby="password-requirements" /></label>
+        </div>
+        <p id="password-requirements"><small>Use at least 6 characters and at most 72 bytes for your new password.</small></p>
+        <button disabled={busy}>{busy ? "Changing…" : "Change password"}</button>
+        {message && <p role={message.success ? "status" : "alert"}
+            className={message.success ? "success" : "error"}>{message.text}</p>}
+    </form>;
+}
+
 export default function Profile() {
     const resource = useResource("/auth/profile");
     return <>
         <header className="page-heading"><h1>Profile</h1><p>Manage your account and contact information.</p></header>
         <ResourceState resource={resource} />
-        {resource.data && <ProfileForm profile={resource.data} />}
+        {resource.data && <>
+            <ProfileForm profile={resource.data} />
+            <ChangePasswordForm />
+        </>}
     </>;
 }

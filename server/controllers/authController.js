@@ -12,6 +12,12 @@ function validPassword(password) {
     return typeof password === "string" && Buffer.byteLength(password) <= 72;
 }
 
+function validNewPassword(password) {
+    return validPassword(password) && password.length >= 6;
+}
+
+const passwordRequirements = "Use at least 6 characters and at most 72 bytes for the password";
+
 function profileFields(body) {
     const name = text(body.name, 100);
     const phone = text(body.phone ?? "", 30);
@@ -30,8 +36,8 @@ exports.register = async (req, res) => {
     if (!fields || !address || !["landlord", "tenant"].includes(role)) {
         return res.status(400).json({ message: "Enter a valid name, email, phone and role" });
     }
-    if (!validPassword(password) || password.length < 6) {
-        return res.status(400).json({ message: "Use at least 6 characters and at most 72 bytes for the password" });
+    if (!validNewPassword(password)) {
+        return res.status(400).json({ message: passwordRequirements });
     }
 
     await User.create({ ...fields, email: address, password: await bcrypt.hash(password, 12), role });
@@ -57,6 +63,33 @@ exports.login = async (req, res) => {
 };
 
 exports.profile = (req, res) => res.json(publicProfile(req.account));
+
+exports.changePassword = async (req, res) => {
+    const { currentPassword, newPassword } = req.body ?? {};
+    if (!currentPassword || !validPassword(currentPassword)) {
+        return res.status(400).json({ message: "Enter your current password" });
+    }
+    if (!validNewPassword(newPassword)) {
+        return res.status(400).json({ message: passwordRequirements });
+    }
+
+    const user = await User.findById(req.account._id).select("password");
+    if (!user || !(await bcrypt.compare(currentPassword, user.password))) {
+        return res.status(400).json({ message: "Current password is incorrect" });
+    }
+    if (currentPassword === newPassword) {
+        return res.status(400).json({ message: "Choose a different new password" });
+    }
+
+    const result = await User.updateOne(
+        { _id: user._id, password: user.password },
+        { $set: { password: await bcrypt.hash(newPassword, 12) } }
+    );
+    if (!result.matchedCount) {
+        return res.status(409).json({ message: "Your password changed. Enter your current password and try again." });
+    }
+    res.json({ message: "Password changed." });
+};
 
 exports.updateProfile = async (req, res) => {
     const fields = profileFields(req.body ?? {});
